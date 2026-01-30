@@ -166,10 +166,9 @@ export default function App() {
 
   const handleMicrobeSelect = useCallback((microbeId: number | null) => {
     setSelectedMicrobeId(microbeId)
+    // Clear stale detail immediately to show loading state, then request new detail
+    setSelectedMicrobeDetail(null)
     petriRef.current?.selectMicrobe(microbeId)
-    if (microbeId === null) {
-      setSelectedMicrobeDetail(null)
-    }
   }, [])
 
   // Unified play/pause/step/reset based on active tab
@@ -228,6 +227,7 @@ export default function App() {
             petriState={petriState}
             selectedMicrobeId={selectedMicrobeId}
             microbeDetail={selectedMicrobeDetail}
+            onSelectMicrobe={handleMicrobeSelect}
           />
         </>
       )}

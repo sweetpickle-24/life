@@ -26,6 +26,10 @@ export function Viewport({ simState, selectedAtomId, onAtomSelect }: ViewportPro
   const onAtomSelectRef = useRef(onAtomSelect)
   onAtomSelectRef.current = onAtomSelect
 
+  // Pointer tracking for drag-threshold picking
+  const pointerDownPos = useRef<{ x: number; y: number } | null>(null)
+  const DRAG_THRESHOLD = 5 // pixels
+
   // Initialize Three.js scene
   useEffect(() => {
     if (!containerRef.current) return
@@ -61,25 +65,59 @@ export function Viewport({ simState, selectedAtomId, onAtomSelect }: ViewportPro
     controls.target.set(0, 0, 0)
     controlsRef.current = controls
 
-    // Picking: attach click handler directly to canvas (not parent div)
-    // This ensures OrbitControls doesn't swallow the event
-    const handleCanvasClick = (event: MouseEvent) => {
-      if (!atomMeshRef.current) return
-
+    // Helper: raycast atoms, return closest hit's instanceId or null
+    const pickAtom = (clientX: number, clientY: number): number | null => {
+      if (!atomMeshRef.current) return null
+      
       const rect = renderer.domElement.getBoundingClientRect()
-      mouseRef.current.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
-      mouseRef.current.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
-
+      mouseRef.current.x = ((clientX - rect.left) / rect.width) * 2 - 1
+      mouseRef.current.y = -((clientY - rect.top) / rect.height) * 2 + 1
+      
       raycasterRef.current.setFromCamera(mouseRef.current, camera)
       const intersects = raycasterRef.current.intersectObject(atomMeshRef.current)
-
+      
       if (intersects.length > 0 && intersects[0].instanceId !== undefined) {
-        onAtomSelectRef.current(intersects[0].instanceId)
-      } else {
-        onAtomSelectRef.current(null)
+        return intersects[0].instanceId
+      }
+      return null
+    }
+
+    // Pointer-based picking with drag threshold
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.button === 0) { // Left button only
+        pointerDownPos.current = { x: event.clientX, y: event.clientY }
       }
     }
-    renderer.domElement.addEventListener('click', handleCanvasClick)
+    
+    const handlePointerUp = (event: PointerEvent) => {
+      if (event.button !== 0 || !pointerDownPos.current) return
+      
+      const dx = event.clientX - pointerDownPos.current.x
+      const dy = event.clientY - pointerDownPos.current.y
+      const dist = Math.sqrt(dx * dx + dy * dy)
+      
+      pointerDownPos.current = null
+      
+      // Only pick if this wasn't a drag
+      if (dist < DRAG_THRESHOLD) {
+        const instanceIdx = pickAtom(event.clientX, event.clientY)
+        if (instanceIdx !== null) {
+          onAtomSelectRef.current(instanceIdx)
+        } else {
+          onAtomSelectRef.current(null)
+        }
+      }
+    }
+    
+    // Hover cursor using pointer events
+    const handlePointerMove = (event: PointerEvent) => {
+      const instanceIdx = pickAtom(event.clientX, event.clientY)
+      renderer.domElement.style.cursor = instanceIdx !== null ? 'pointer' : 'default'
+    }
+    
+    renderer.domElement.addEventListener('pointerdown', handlePointerDown)
+    renderer.domElement.addEventListener('pointerup', handlePointerUp)
+    renderer.domElement.addEventListener('pointermove', handlePointerMove)
 
     // Lighting
     const ambientLight = new THREE.AmbientLight(0x404050, 0.8)
@@ -174,7 +212,9 @@ export function Viewport({ simState, selectedAtomId, onAtomSelect }: ViewportPro
     return () => {
       cancelAnimationFrame(animationIdRef.current)
       window.removeEventListener('resize', handleResize)
-      renderer.domElement.removeEventListener('click', handleCanvasClick)
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown)
+      renderer.domElement.removeEventListener('pointerup', handlePointerUp)
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove)
       container.removeChild(renderer.domElement)
       renderer.dispose()
       atomGeometry.dispose()

@@ -29,6 +29,10 @@ export function PetriViewport({ petriState, selectedMicrobeId, onMicrobeSelect }
   const onMicrobeSelectRef = useRef(onMicrobeSelect)
   onMicrobeSelectRef.current = onMicrobeSelect
 
+  // Pointer tracking for drag-threshold picking
+  const pointerDownPos = useRef<{ x: number; y: number } | null>(null)
+  const DRAG_THRESHOLD = 5 // pixels
+
   const DISH_RADIUS = 300
 
   // Initialize Three.js scene
@@ -67,41 +71,68 @@ export function PetriViewport({ petriState, selectedMicrobeId, onMicrobeSelect }
     controls.target.set(0, 0, 0)
     controlsRef.current = controls
 
-    // Picking - use stable IDs
-    const handleCanvasClick = (event: MouseEvent) => {
-      if (!microbeMeshRef.current || !stableIdsRef.current) return
-
+    // Helper: raycast both body and tail meshes, return closest hit's instanceId or null
+    const pickMicrobe = (clientX: number, clientY: number): number | null => {
+      if (!stableIdsRef.current) return null
+      
       const rect = renderer.domElement.getBoundingClientRect()
-      mouseRef.current.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
-      mouseRef.current.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
-
+      mouseRef.current.x = ((clientX - rect.left) / rect.width) * 2 - 1
+      mouseRef.current.y = -((clientY - rect.top) / rect.height) * 2 + 1
+      
       raycasterRef.current.setFromCamera(mouseRef.current, camera)
-      const intersects = raycasterRef.current.intersectObject(microbeMeshRef.current)
-
+      
+      // Check both body and tail meshes
+      const meshesToCheck: THREE.Object3D[] = []
+      if (microbeMeshRef.current) meshesToCheck.push(microbeMeshRef.current)
+      if (tailMeshRef.current) meshesToCheck.push(tailMeshRef.current)
+      
+      if (meshesToCheck.length === 0) return null
+      
+      const intersects = raycasterRef.current.intersectObjects(meshesToCheck, false)
+      
       if (intersects.length > 0 && intersects[0].instanceId !== undefined) {
-        const instanceIdx = intersects[0].instanceId
-        const stableId = stableIdsRef.current[instanceIdx]
-        onMicrobeSelectRef.current(stableId)
-      } else {
-        onMicrobeSelectRef.current(null)
+        return intersects[0].instanceId
+      }
+      return null
+    }
+
+    // Pointer-based picking with drag threshold
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.button === 0) { // Left button only
+        pointerDownPos.current = { x: event.clientX, y: event.clientY }
       }
     }
-    renderer.domElement.addEventListener('click', handleCanvasClick)
     
-    // Hover cursor
-    const handleMouseMove = (event: MouseEvent) => {
-      if (!microbeMeshRef.current) return
+    const handlePointerUp = (event: PointerEvent) => {
+      if (event.button !== 0 || !pointerDownPos.current) return
       
-      const rect = renderer.domElement.getBoundingClientRect()
-      mouseRef.current.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
-      mouseRef.current.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+      const dx = event.clientX - pointerDownPos.current.x
+      const dy = event.clientY - pointerDownPos.current.y
+      const dist = Math.sqrt(dx * dx + dy * dy)
       
-      raycasterRef.current.setFromCamera(mouseRef.current, camera)
-      const intersects = raycasterRef.current.intersectObject(microbeMeshRef.current)
+      pointerDownPos.current = null
       
-      renderer.domElement.style.cursor = intersects.length > 0 ? 'pointer' : 'default'
+      // Only pick if this wasn't a drag
+      if (dist < DRAG_THRESHOLD) {
+        const instanceIdx = pickMicrobe(event.clientX, event.clientY)
+        if (instanceIdx !== null && stableIdsRef.current) {
+          const stableId = stableIdsRef.current[instanceIdx]
+          onMicrobeSelectRef.current(stableId)
+        } else {
+          onMicrobeSelectRef.current(null)
+        }
+      }
     }
-    renderer.domElement.addEventListener('mousemove', handleMouseMove)
+    
+    // Hover cursor using pointer events
+    const handlePointerMove = (event: PointerEvent) => {
+      const instanceIdx = pickMicrobe(event.clientX, event.clientY)
+      renderer.domElement.style.cursor = instanceIdx !== null ? 'pointer' : 'default'
+    }
+    
+    renderer.domElement.addEventListener('pointerdown', handlePointerDown)
+    renderer.domElement.addEventListener('pointerup', handlePointerUp)
+    renderer.domElement.addEventListener('pointermove', handlePointerMove)
 
     // Lighting - adjusted for larger dish
     const ambientLight = new THREE.AmbientLight(0x404050, 0.6)
@@ -199,8 +230,9 @@ export function PetriViewport({ petriState, selectedMicrobeId, onMicrobeSelect }
     return () => {
       cancelAnimationFrame(animationIdRef.current)
       window.removeEventListener('resize', handleResize)
-      renderer.domElement.removeEventListener('click', handleCanvasClick)
-      renderer.domElement.removeEventListener('mousemove', handleMouseMove)
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown)
+      renderer.domElement.removeEventListener('pointerup', handlePointerUp)
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove)
       container.removeChild(renderer.domElement)
       renderer.dispose()
       dishGeometry.dispose()
