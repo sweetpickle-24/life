@@ -1,0 +1,467 @@
+/* Tahoe Design System - macOS-style UI */
+
+:root {
+  /* Colors - Dark mode default */
+  --tahoe-bg: #0B0B0C;
+  --tahoe-bg-secondary: #161618;
+  --tahoe-panel: rgba(22, 22, 24, 0.8);
+  --tahoe-panel-solid: #16161a;
+  --tahoe-border: rgba(255, 255, 255, 0.08);
+  --tahoe-border-strong: rgba(255, 255, 255, 0.12);
+  --tahoe-accent: #0A84FF;
+  --tahoe-accent-hover: #409CFF;
+  --tahoe-text: #F5F5F7;
+  --tahoe-text-secondary: rgba(245, 245, 247, 0.6);
+  --tahoe-text-tertiary: rgba(245, 245, 247, 0.4);
+  --tahoe-success: #30D158;
+  --tahoe-warning: #FFD60A;
+  --tahoe-error: #FF453A;
+  
+  /* Spacing */
+  --tahoe-spacing-xs: 4px;
+  --tahoe-spacing-sm: 8px;
+  --tahoe-spacing-md: 16px;
+  --tahoe-spacing-lg: 24px;
+  --tahoe-spacing-xl: 32px;
+  
+  /* Radii */
+  --tahoe-radius-sm: 8px;
+  --tahoe-radius-md: 12px;
+  --tahoe-radius-lg: 16px;
+  --tahoe-radius-xl: 20px;
+  --tahoe-radius-pill: 9999px;
+  
+  /* Shadows */
+  --tahoe-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.2);
+  --tahoe-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.3);
+  --tahoe-shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.35);
+  
+  /* Transitions */
+  --tahoe-transition: 180ms cubic-bezier(0.25, 0.8, 0.25, 1);
+  
+  /* Typography */
+  --tahoe-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --tahoe-font-mono: "SF Mono", ui-monospace, monospace;
+}
+
+/* Reset */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--tahoe-font);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--tahoe-text);
+  background: var(--tahoe-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* App Shell */
+.app-shell {
+  display: grid;
+  grid-template-rows: 48px 1fr;
+  grid-template-columns: 280px 1fr 320px;
+  grid-template-areas:
+    "topbar topbar topbar"
+    "sidebar viewport inspector";
+  height: 100%;
+  width: 100%;
+  background: var(--tahoe-bg);
+}
+
+/* Top Bar */
+.topbar {
+  grid-area: topbar;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--tahoe-spacing-lg);
+  background: var(--tahoe-panel);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--tahoe-border);
+  z-index: 100;
+}
+
+.topbar-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--tahoe-spacing-md);
+}
+
+/* Tab Switcher - macOS segmented control style */
+.tab-switcher {
+  display: flex;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: var(--tahoe-radius-md);
+  padding: 2px;
+  gap: 2px;
+}
+
+.tab-btn {
+  padding: 6px 16px;
+  font-family: var(--tahoe-font);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tahoe-text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: calc(var(--tahoe-radius-md) - 2px);
+  cursor: pointer;
+  transition: all var(--tahoe-transition);
+  white-space: nowrap;
+}
+
+.tab-btn:hover {
+  color: var(--tahoe-text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.tab-btn.active {
+  color: var(--tahoe-text);
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.topbar-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--tahoe-spacing-sm);
+}
+
+/* Sidebar / Controls Panel */
+.sidebar {
+  grid-area: sidebar;
+  display: flex;
+  flex-direction: column;
+  background: var(--tahoe-panel);
+  backdrop-filter: blur(20px);
+  border-right: 1px solid var(--tahoe-border);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.sidebar-section {
+  padding: var(--tahoe-spacing-md);
+  border-bottom: 1px solid var(--tahoe-border);
+}
+
+.sidebar-section:last-child {
+  border-bottom: none;
+}
+
+.section-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--tahoe-text-tertiary);
+  margin-bottom: var(--tahoe-spacing-sm);
+}
+
+/* Viewport */
+.viewport {
+  grid-area: viewport;
+  position: relative;
+  background: var(--tahoe-bg);
+  overflow: hidden;
+}
+
+.viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Inspector Panel */
+.inspector {
+  grid-area: inspector;
+  display: flex;
+  flex-direction: column;
+  background: var(--tahoe-panel);
+  backdrop-filter: blur(20px);
+  border-left: 1px solid var(--tahoe-border);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.inspector-section {
+  padding: var(--tahoe-spacing-md);
+  border-bottom: 1px solid var(--tahoe-border);
+}
+
+/* Form Controls */
+.control-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tahoe-spacing-xs);
+  margin-bottom: var(--tahoe-spacing-md);
+}
+
+.control-group:last-child {
+  margin-bottom: 0;
+}
+
+.control-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tahoe-text-secondary);
+}
+
+.control-row {
+  display: flex;
+  align-items: center;
+  gap: var(--tahoe-spacing-sm);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tahoe-spacing-xs);
+  padding: 8px 16px;
+  font-family: var(--tahoe-font);
+  font-size: 13px;
+  font-weight: 500;
+  border: none;
+  border-radius: var(--tahoe-radius-md);
+  cursor: pointer;
+  transition: all var(--tahoe-transition);
+  white-space: nowrap;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--tahoe-accent);
+  outline-offset: 2px;
+}
+
+.btn-primary {
+  background: var(--tahoe-accent);
+  color: white;
+}
+
+.btn-primary:hover {
+  background: var(--tahoe-accent-hover);
+}
+
+.btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--tahoe-text);
+  border: 1px solid var(--tahoe-border-strong);
+}
+
+.btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.btn-icon {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--tahoe-radius-sm);
+}
+
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+/* Input */
+input[type="text"],
+input[type="number"],
+select {
+  width: 100%;
+  padding: 8px 12px;
+  font-family: var(--tahoe-font);
+  font-size: 13px;
+  color: var(--tahoe-text);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--tahoe-border-strong);
+  border-radius: var(--tahoe-radius-md);
+  outline: none;
+  transition: all var(--tahoe-transition);
+}
+
+input[type="text"]:focus,
+input[type="number"]:focus,
+select:focus {
+  border-color: var(--tahoe-accent);
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.2);
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+}
+
+/* Range Slider */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+  outline: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  background: var(--tahoe-accent);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform var(--tahoe-transition);
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  background: var(--tahoe-accent);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+/* Select */
+select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23888' d='M3 4.5L6 7.5L9 4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 32px;
+}
+
+/* Cards */
+.card {
+  background: var(--tahoe-panel-solid);
+  border: 1px solid var(--tahoe-border);
+  border-radius: var(--tahoe-radius-lg);
+  padding: var(--tahoe-spacing-md);
+}
+
+/* Stats Display */
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--tahoe-spacing-xs) 0;
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--tahoe-text-secondary);
+}
+
+.stat-value {
+  font-size: 13px;
+  font-weight: 500;
+  font-family: var(--tahoe-font-mono);
+  color: var(--tahoe-text);
+}
+
+/* Log / Event List */
+.log-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tahoe-spacing-xs);
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.log-item {
+  font-size: 11px;
+  font-family: var(--tahoe-font-mono);
+  color: var(--tahoe-text-secondary);
+  padding: var(--tahoe-spacing-xs) var(--tahoe-spacing-sm);
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: var(--tahoe-radius-sm);
+}
+
+.log-item.bond-formed {
+  border-left: 2px solid var(--tahoe-success);
+}
+
+.log-item.bond-broken {
+  border-left: 2px solid var(--tahoe-error);
+}
+
+/* Graph Container */
+.graph-container {
+  width: 100%;
+  height: 120px;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: var(--tahoe-radius-md);
+  overflow: hidden;
+}
+
+/* Element Badge */
+.element-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: var(--tahoe-radius-sm);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* Utility */
+.flex { display: flex; }
+.flex-col { flex-direction: column; }
+.items-center { align-items: center; }
+.justify-between { justify-content: space-between; }
+.gap-sm { gap: var(--tahoe-spacing-sm); }
+.gap-md { gap: var(--tahoe-spacing-md); }
+.text-mono { font-family: var(--tahoe-font-mono); }
+.text-sm { font-size: 12px; }
+.text-xs { font-size: 11px; }
+.text-secondary { color: var(--tahoe-text-secondary); }
