@@ -195,6 +195,18 @@ export interface MicrobeDetail {
   grnNodeCount: number
   grnConnectionCount: number
   topConnections: { from: number; to: number; weight: number }[]
+
+  // Full genome (diploid GRN)
+  // NOTE: These arrays can be large (GRN_NODES^2). Use UI folding when rendering.
+  genome: {
+    weights1: Float32Array
+    weights2: Float32Array
+    biases1: Float32Array
+    biases2: Float32Array
+    // Duplicated in roleAllele1/2 above, but included for completeness / raw view.
+    roleAllele1: number // 0=phototroph, 1=predator
+    roleAllele2: number
+  }
 }
 
 // Worker message types

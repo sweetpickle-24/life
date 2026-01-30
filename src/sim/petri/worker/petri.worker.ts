@@ -995,6 +995,14 @@ function sendMicrobeDetailByIndex(idx: number) {
     grnNodeCount: GRN_NODES,
     grnConnectionCount: connectionCount,
     topConnections,
+    genome: {
+      weights1: genome.weights1,
+      weights2: genome.weights2,
+      biases1: genome.biases1,
+      biases2: genome.biases2,
+      roleAllele1: genome.roleAllele1,
+      roleAllele2: genome.roleAllele2,
+    },
   }
   
   self.postMessage({ type: 'microbeDetail', payload: detail })

@@ -21,6 +21,17 @@ export function PetriInspectorPanel({
   const isLoading = selectedMicrobeId !== null && validDetail === null
   const canNavigate = !!petriState && petriState.microbeCount > 0
 
+  const formatGeneArray = (arr: ArrayLike<number>, maxItems: number = 64) => {
+    const len = arr.length ?? 0
+    const shown = Math.min(len, maxItems)
+    const out: string[] = []
+    for (let i = 0; i < shown; i++) {
+      const v = (arr as any)[i] as number
+      out.push(Number.isFinite(v) ? v.toFixed(3) : String(v))
+    }
+    return `${out.join(', ')}${len > shown ? `, … (+${len - shown} more)` : ''}`
+  }
+
   const findStableIdIndex = (stableId: number): number => {
     const ids = petriState?.stableIds
     if (!ids) return -1
@@ -288,6 +299,10 @@ export function PetriInspectorPanel({
                 </span>
               </div>
               <div className="stat-row">
+                <span className="stat-label">Expressed Role</span>
+                <span className="stat-value">{validDetail.expressedRole === 'phototroph' ? 'P' : 'H'}</span>
+              </div>
+              <div className="stat-row">
                 <span className="stat-label">GRN Nodes</span>
                 <span className="stat-value">{validDetail.grnNodeCount}</span>
               </div>
@@ -311,6 +326,45 @@ export function PetriInspectorPanel({
                 </div>
               </div>
             )}
+
+            <div style={{ marginTop: '16px' }}>
+              <h3 className="section-title">Genome</h3>
+              <div className="text-secondary text-xs" style={{ marginTop: '4px' }}>
+                Showing first 64 values per array.
+              </div>
+              <div className="card" style={{ marginTop: '8px', padding: '12px' }}>
+                <div className="stat-row">
+                  <span className="stat-label">Raw Alleles</span>
+                  <span className="stat-value">
+                    {validDetail.genome.roleAllele1}/{validDetail.genome.roleAllele2}
+                  </span>
+                </div>
+                <details style={{ marginTop: '10px' }}>
+                  <summary className="text-sm" style={{ cursor: 'pointer' }}>weights1</summary>
+                  <div className="text-mono text-xs text-secondary" style={{ marginTop: '8px', whiteSpace: 'pre-wrap' }}>
+                    {formatGeneArray(validDetail.genome.weights1)}
+                  </div>
+                </details>
+                <details style={{ marginTop: '10px' }}>
+                  <summary className="text-sm" style={{ cursor: 'pointer' }}>weights2</summary>
+                  <div className="text-mono text-xs text-secondary" style={{ marginTop: '8px', whiteSpace: 'pre-wrap' }}>
+                    {formatGeneArray(validDetail.genome.weights2)}
+                  </div>
+                </details>
+                <details style={{ marginTop: '10px' }}>
+                  <summary className="text-sm" style={{ cursor: 'pointer' }}>biases1</summary>
+                  <div className="text-mono text-xs text-secondary" style={{ marginTop: '8px', whiteSpace: 'pre-wrap' }}>
+                    {formatGeneArray(validDetail.genome.biases1)}
+                  </div>
+                </details>
+                <details style={{ marginTop: '10px' }}>
+                  <summary className="text-sm" style={{ cursor: 'pointer' }}>biases2</summary>
+                  <div className="text-mono text-xs text-secondary" style={{ marginTop: '8px', whiteSpace: 'pre-wrap' }}>
+                    {formatGeneArray(validDetail.genome.biases2)}
+                  </div>
+                </details>
+              </div>
+            </div>
           </>
         ) : (
           <p className="text-secondary text-sm">Click a microbe to inspect it</p>
