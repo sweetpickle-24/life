@@ -30,7 +30,7 @@ import {
 
 describe('GRN Constants', () => {
   it('should have correct node count', () => {
-    expect(GRN_NODES).toBe(27) // Updated for digestion traits
+    expect(GRN_NODES).toBe(34) // Updated for behavioral traits (aging, herding, mating, twins)
   })
   
   it('should have correct weight/bias sizes', () => {
@@ -429,7 +429,11 @@ describe('Trait Variance (Proof of Mutability)', () => {
       'attackStrength', 'armor', 'size', 'tailLength',
       'camouflage', 'reproductionThreshold',
       'digestEfficiency', 'cannibalismEfficiency',
-      'starveThreshold', 'refugeResistance'
+      'starveThreshold', 'refugeResistance',
+      // Behavioral traits
+      'matingSeasonPeak', 'matingSeasonWidth',
+      'herdAttraction', 'gatheringRadius',
+      'twinRate', 'maxAgeSteps', 'senescenceRate'
     ]
     
     for (const key of traitKeys) {
@@ -501,6 +505,68 @@ describe('Trait Variance (Proof of Mutability)', () => {
     // With selection for speed, mean speed should increase (or at least change)
     // Note: this is probabilistic but with 50 gens should show evolution
     expect(finalMeanSpeed).not.toBe(initialMeanSpeed)
+  })
+})
+
+describe('Behavioral Traits', () => {
+  const defaultInputs: GRNInputs = {
+    lightLevel: 0.5,
+    energyFraction: 0.5,
+    inRefuge: false,
+    role: 0,
+    threatLevel: 0,
+  }
+  
+  it('should produce behavioral traits within bounds', () => {
+    const rng = new XorshiftPRNG(5000)
+    
+    for (let i = 0; i < 50; i++) {
+      const genome = initRandomDiploidGenome(rng, i % 2 === 0 ? 'phototroph' : 'predator')
+      const traits = evaluatePhenotype(genome, defaultInputs)
+      
+      // Mating season traits
+      expect(traits.matingSeasonPeak).toBeGreaterThanOrEqual(0)
+      expect(traits.matingSeasonPeak).toBeLessThanOrEqual(1)
+      expect(traits.matingSeasonWidth).toBeGreaterThanOrEqual(0.02)
+      expect(traits.matingSeasonWidth).toBeLessThanOrEqual(0.5)
+      
+      // Herding traits
+      expect(traits.herdAttraction).toBeGreaterThanOrEqual(0)
+      expect(traits.herdAttraction).toBeLessThanOrEqual(1)
+      expect(traits.gatheringRadius).toBeGreaterThanOrEqual(5)
+      expect(traits.gatheringRadius).toBeLessThanOrEqual(60)
+      
+      // Twin rate
+      expect(traits.twinRate).toBeGreaterThanOrEqual(0)
+      expect(traits.twinRate).toBeLessThanOrEqual(0.3)
+      
+      // Aging traits
+      expect(traits.maxAgeSteps).toBeGreaterThanOrEqual(1000)
+      expect(traits.maxAgeSteps).toBeLessThanOrEqual(50000)
+      expect(traits.senescenceRate).toBeGreaterThanOrEqual(0.0001)
+      expect(traits.senescenceRate).toBeLessThanOrEqual(0.005)
+    }
+  })
+  
+  it('should produce heritable behavioral traits in offspring', () => {
+    const rng = new XorshiftPRNG(5500)
+    const parent1 = initRandomDiploidGenome(rng, 'phototroph')
+    const parent2 = initRandomDiploidGenome(rng, 'phototroph')
+    
+    // Create multiple offspring and verify traits are valid
+    for (let i = 0; i < 20; i++) {
+      const child = createOffspring(parent1, parent2, rng, DEFAULT_MUTATION_PARAMS)
+      const traits = evaluatePhenotype(child, defaultInputs)
+      
+      // All behavioral traits should be valid
+      expect(Number.isFinite(traits.matingSeasonPeak)).toBe(true)
+      expect(Number.isFinite(traits.matingSeasonWidth)).toBe(true)
+      expect(Number.isFinite(traits.herdAttraction)).toBe(true)
+      expect(Number.isFinite(traits.gatheringRadius)).toBe(true)
+      expect(Number.isFinite(traits.twinRate)).toBe(true)
+      expect(Number.isFinite(traits.maxAgeSteps)).toBe(true)
+      expect(Number.isFinite(traits.senescenceRate)).toBe(true)
+    }
   })
 })
 

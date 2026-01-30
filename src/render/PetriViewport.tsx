@@ -6,10 +6,11 @@ import { PetriSimState } from '../sim/petri/PetriTypes'
 interface PetriViewportProps {
   petriState: PetriSimState | null
   selectedMicrobeId: number | null // This is now stable ID
+  selectedLineageId: number | null // For highlighting relatives
   onMicrobeSelect: (stableId: number | null) => void
 }
 
-export function PetriViewport({ petriState, selectedMicrobeId, onMicrobeSelect }: PetriViewportProps) {
+export function PetriViewport({ petriState, selectedMicrobeId, selectedLineageId, onMicrobeSelect }: PetriViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null)
   const sceneRef = useRef<THREE.Scene | null>(null)
@@ -304,6 +305,8 @@ export function PetriViewport({ petriState, selectedMicrobeId, onMicrobeSelect }
     const tailMesh = tailMeshRef.current
     const dummy = new THREE.Object3D()
     const color = new THREE.Color()
+    const selectedHighlight = new THREE.Color(0x00ffff)
+    const lineageHighlight = new THREE.Color(0xAF52DE) // macOS purple
 
     // Update microbe bodies
     microbeMesh.count = petriState.microbeCount
@@ -314,6 +317,7 @@ export function PetriViewport({ petriState, selectedMicrobeId, onMicrobeSelect }
       const colorVal = petriState.colors[i]
       const role = petriState.roles[i]
       const stableId = petriState.stableIds[i]
+      const lineageId = petriState.lineageIds[i]
 
       dummy.position.set(x, size * 0.5 + 0.5, -y)
       dummy.scale.setScalar(size)
@@ -326,9 +330,14 @@ export function PetriViewport({ petriState, selectedMicrobeId, onMicrobeSelect }
       const biomeColor = new THREE.Color(colorVal)
       color.lerp(biomeColor, 0.3)
 
-      // Highlight selected (using stable ID)
+      // Highlight selected microbe (high-contrast cyan)
       if (selectedMicrobeId === stableId) {
-        color.lerp(new THREE.Color(0x00ffff), 0.6)
+        color.copy(selectedHighlight)
+      } 
+      // Highlight same-lineage living relatives (purple) if a microbe is selected
+      else if (selectedLineageId !== null && lineageId === selectedLineageId) {
+        // Keep a touch of the underlying color, but make it pop
+        color.lerp(lineageHighlight, 0.78)
       }
 
       microbeMesh.setColorAt(i, color)
@@ -364,7 +373,7 @@ export function PetriViewport({ petriState, selectedMicrobeId, onMicrobeSelect }
     tailMesh.instanceMatrix.needsUpdate = true
     if (tailMesh.instanceColor) tailMesh.instanceColor.needsUpdate = true
 
-  }, [petriState, selectedMicrobeId])
+  }, [petriState, selectedMicrobeId, selectedLineageId])
 
   return (
     <div 

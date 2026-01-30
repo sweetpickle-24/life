@@ -324,3 +324,123 @@ describe('Digestion Traits Evolution', () => {
     expect(maxGut / minGut).toBeGreaterThan(2)   // Capacity varies significantly
   })
 })
+
+/**
+ * Compute separation push for two overlapping microbes
+ * Returns [pushX, pushY] for microbe i (j gets opposite push)
+ */
+function computeSeparation(
+  x1: number, y1: number, r1: number,
+  x2: number, y2: number, r2: number
+): [number, number] {
+  const dx = x2 - x1
+  const dy = y2 - y1
+  const distSq = dx * dx + dy * dy
+  const minDist = r1 + r2
+  
+  if (distSq >= minDist * minDist || distSq < 0.001) {
+    return [0, 0] // No overlap or same position
+  }
+  
+  const dist = Math.sqrt(distSq)
+  const overlap = minDist - dist
+  const pushDist = overlap * 0.5
+  
+  // Normalize and push apart (i gets pushed away from j)
+  const nx = dx / dist
+  const ny = dy / dist
+  
+  return [-nx * pushDist, -ny * pushDist]
+}
+
+function computePackAttackMultiplier(packMates: number): number {
+  if (packMates <= 0) return 1.0
+  return 1.0 + Math.min(0.5, packMates * 0.12)
+}
+
+describe('Microbe Separation', () => {
+  it('should return zero push when microbes are not overlapping', () => {
+    // Two microbes with radius 2 each, 10 units apart
+    const [pushX, pushY] = computeSeparation(0, 0, 2, 10, 0, 2)
+    expect(pushX).toBe(0)
+    expect(pushY).toBe(0)
+  })
+  
+  it('should return zero push when microbes are exactly touching', () => {
+    // Two microbes with radius 2 each, 4 units apart (touching)
+    const [pushX, pushY] = computeSeparation(0, 0, 2, 4, 0, 2)
+    expect(pushX).toBe(0)
+    expect(pushY).toBe(0)
+  })
+  
+  it('should push apart when microbes overlap', () => {
+    // Two microbes with radius 2 each, 3 units apart (overlap = 1)
+    const [pushX, pushY] = computeSeparation(0, 0, 2, 3, 0, 2)
+    // Push should be negative X (away from j which is at +3)
+    expect(pushX).toBeLessThan(0)
+    expect(pushY).toBeCloseTo(0)
+    // Each gets half the overlap
+    expect(Math.abs(pushX)).toBeCloseTo(0.5)
+  })
+  
+  it('should push in correct direction for diagonal overlap', () => {
+    // Two microbes overlapping diagonally
+    const [pushX, pushY] = computeSeparation(0, 0, 3, 2, 2, 3)
+    // j is at (+2, +2), so i should be pushed toward (-,-) direction
+    expect(pushX).toBeLessThan(0)
+    expect(pushY).toBeLessThan(0)
+  })
+  
+  it('should produce equal and opposite push for j', () => {
+    const [pushX1, pushY1] = computeSeparation(0, 0, 2, 3, 0, 2)
+    // j gets the opposite: computeSeparation returns push for i, j gets -push
+    const pushX2 = -pushX1
+    const pushY2 = -pushY1
+    
+    expect(pushX2).toBeGreaterThan(0)
+    expect(pushY2).toBeCloseTo(0)
+  })
+  
+  it('should fully separate after one push for simple case', () => {
+    // Start: two microbes overlapping by 1 unit
+    let x1 = 0, y1 = 0, r1 = 2
+    let x2 = 3, y2 = 0, r2 = 2
+    
+    // Apply separation
+    const [pushX, pushY] = computeSeparation(x1, y1, r1, x2, y2, r2)
+    x1 += pushX
+    y1 += pushY
+    x2 -= pushX
+    y2 -= pushY
+    
+    // After separation, distance should be >= minDist
+    const dist = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2)
+    expect(dist).toBeGreaterThanOrEqual(r1 + r2 - 0.001)
+  })
+  
+  it('should handle different sized microbes', () => {
+    // Small microbe (r=1) and large microbe (r=4), touching would be at dist=5
+    // Place them at dist=3 (overlap = 2)
+    const [pushX] = computeSeparation(0, 0, 1, 3, 0, 4)
+    expect(pushX).toBeLessThan(0)
+    // Half of 2 = 1
+    expect(Math.abs(pushX)).toBeCloseTo(1)
+  })
+})
+
+describe('Predator Pack Bonus', () => {
+  it('should be neutral with no packmates', () => {
+    expect(computePackAttackMultiplier(0)).toBe(1.0)
+    expect(computePackAttackMultiplier(-5)).toBe(1.0)
+  })
+
+  it('should increase with packmates', () => {
+    expect(computePackAttackMultiplier(1)).toBeGreaterThan(1.0)
+    expect(computePackAttackMultiplier(3)).toBeGreaterThan(computePackAttackMultiplier(1))
+  })
+
+  it('should cap at +50%', () => {
+    expect(computePackAttackMultiplier(5)).toBeLessThanOrEqual(1.5)
+    expect(computePackAttackMultiplier(20)).toBe(1.5)
+  })
+})

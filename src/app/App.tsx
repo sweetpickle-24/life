@@ -34,6 +34,9 @@ export default function App() {
   const [selectedMicrobeId, setSelectedMicrobeId] = useState<number | null>(null)
   const [selectedMicrobeDetail, setSelectedMicrobeDetail] = useState<MicrobeDetail | null>(null)
   const [petriSpeed, setPetriSpeed] = useState(1)
+  
+  // Derive lineageId from selected microbe detail for highlighting relatives
+  const selectedLineageId = selectedMicrobeDetail?.lineageId ?? null
 
   // Derived paused state based on active tab
   const isPaused = activeTab === 'atoms' ? atomsPaused : petriPaused
@@ -221,6 +224,7 @@ export default function App() {
           <PetriViewport
             petriState={petriState}
             selectedMicrobeId={selectedMicrobeId}
+            selectedLineageId={selectedLineageId}
             onMicrobeSelect={handleMicrobeSelect}
           />
           <PetriInspectorPanel

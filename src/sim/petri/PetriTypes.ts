@@ -28,6 +28,7 @@ export interface PetriConfig {
   birthEnergyCost: number
   childStartEnergy: number
   matingCooldown: number
+  matingSeasonPeriod: number  // seconds for full mating season cycle
   
   // Population
   maxMicrobes: number
@@ -64,6 +65,7 @@ export const DEFAULT_PETRI_CONFIG: PetriConfig = {
   birthEnergyCost: 30,
   childStartEnergy: 20,
   matingCooldown: 100, // steps
+  matingSeasonPeriod: 120, // 120 seconds for full mating season cycle
   
   maxMicrobes: 2000,
   initialPhototrophs: 400,
@@ -120,6 +122,15 @@ export interface MicrobeTraits {
   digestionRate: number         // energy per second released during digestion
   gutCapacity: number           // max digestible energy that can be held
   
+  // Behavioral traits
+  matingSeasonPeak: number      // 0-1: preferred phase in mating cycle
+  matingSeasonWidth: number     // width of mating window
+  herdAttraction: number        // 0-1: strength of attraction to same-lineage
+  gatheringRadius: number       // detection radius for herding
+  twinRate: number              // 0-0.3: probability of twin births
+  maxAgeSteps: number           // lifespan in steps before senescence
+  senescenceRate: number        // energy drain multiplier past maxAge
+  
   // Visual
   color: number // RGB packed as 0xRRGGBB
 }
@@ -147,6 +158,7 @@ export interface PetriSimState {
   energies: Float32Array
   tailLengths: Float32Array
   appendageCounts: Uint8Array
+  lineageIds: Uint32Array // lineage family ID for highlighting relatives
   
   // Refuges
   refuges: RefugeZone[]
@@ -185,6 +197,13 @@ export interface MicrobeDetail {
   // Digestion state (for predators)
   digestRemaining: number      // seconds until digestion complete
   digestEnergyRemaining: number // energy still being digested
+  
+  // Lineage
+  lineageId: number       // family ID (shared by descendants)
+  generation: number      // 0 for initial spawns, +1 for each generation
+  parent1Id: number       // stableId of parent 1 (0 = none / initial spawn)
+  parent2Id: number       // stableId of parent 2 (0 = none / initial spawn)
+  offspringCount: number  // number of children this microbe has produced
   
   // Traits (all heritable)
   traits: MicrobeTraits

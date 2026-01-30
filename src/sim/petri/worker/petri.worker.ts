@@ -80,10 +80,30 @@ let digestionDurations = new Float32Array(MAX_MICROBES)
 let digestionRates = new Float32Array(MAX_MICROBES)
 let gutCapacities = new Float32Array(MAX_MICROBES)
 let colors = new Uint32Array(MAX_MICROBES)
+// Behavioral trait arrays
+let matingSeasonPeaks = new Float32Array(MAX_MICROBES)
+let matingSeasonWidths = new Float32Array(MAX_MICROBES)
+let herdAttractions = new Float32Array(MAX_MICROBES)
+let gatheringRadii = new Float32Array(MAX_MICROBES)
+let twinRates = new Float32Array(MAX_MICROBES)
+let maxAgeSteps = new Float32Array(MAX_MICROBES)
+let senescenceRates = new Float32Array(MAX_MICROBES)
 
 // Digestion state (for predator fullness)
 let digestRemaining = new Float32Array(MAX_MICROBES)      // seconds until digestion complete
 let digestEnergyRemaining = new Float32Array(MAX_MICROBES) // energy still being digested
+
+// Lineage tracking
+let lineageIds = new Uint32Array(MAX_MICROBES)      // family ID (shared by descendants)
+let parent1Ids = new Uint32Array(MAX_MICROBES)      // stableId of parent 1 (0 = none)
+let parent2Ids = new Uint32Array(MAX_MICROBES)      // stableId of parent 2 (0 = none)
+let generations = new Uint16Array(MAX_MICROBES)     // generation number (0 for initial spawns)
+let offspringCounts = new Uint16Array(MAX_MICROBES) // number of children produced
+
+// Predator pack hunting (temporary per-step targets)
+let predatorHasHuntTarget = new Uint8Array(MAX_MICROBES)
+let predatorHuntDirX = new Float32Array(MAX_MICROBES)
+let predatorHuntDirY = new Float32Array(MAX_MICROBES)
 
 // Genomes array - stores DiploidGenome for each microbe
 let genomes: (DiploidGenome | null)[] = new Array(MAX_MICROBES).fill(null)
@@ -297,6 +317,14 @@ function applyTraits(idx: number, traits: EvaluatedTraits) {
   digestionRates[idx] = traits.digestionRate
   gutCapacities[idx] = traits.gutCapacity
   colors[idx] = traits.color
+  // Behavioral traits
+  matingSeasonPeaks[idx] = traits.matingSeasonPeak
+  matingSeasonWidths[idx] = traits.matingSeasonWidth
+  herdAttractions[idx] = traits.herdAttraction
+  gatheringRadii[idx] = traits.gatheringRadius
+  twinRates[idx] = traits.twinRate
+  maxAgeSteps[idx] = traits.maxAgeSteps
+  senescenceRates[idx] = traits.senescenceRate
 }
 
 /**
@@ -390,6 +418,13 @@ function spawnMicrobe(role: MicrobeRole): number {
   digestRemaining[idx] = 0
   digestEnergyRemaining[idx] = 0
   
+  // Initialize lineage for initial spawns (no parents, lineageId = own stableId)
+  lineageIds[idx] = stableIds[idx]
+  parent1Ids[idx] = 0
+  parent2Ids[idx] = 0
+  generations[idx] = 0
+  offspringCounts[idx] = 0
+  
   // Initialize random genome
   genomes[idx] = initRandomDiploidGenome(workerPRNG, role)
   
@@ -444,10 +479,25 @@ function removeMicrobe(idx: number) {
     digestionRates[idx] = digestionRates[lastIdx]
     gutCapacities[idx] = gutCapacities[lastIdx]
     colors[idx] = colors[lastIdx]
+    // Swap behavioral trait arrays
+    matingSeasonPeaks[idx] = matingSeasonPeaks[lastIdx]
+    matingSeasonWidths[idx] = matingSeasonWidths[lastIdx]
+    herdAttractions[idx] = herdAttractions[lastIdx]
+    gatheringRadii[idx] = gatheringRadii[lastIdx]
+    twinRates[idx] = twinRates[lastIdx]
+    maxAgeSteps[idx] = maxAgeSteps[lastIdx]
+    senescenceRates[idx] = senescenceRates[lastIdx]
     
     // Swap digestion state
     digestRemaining[idx] = digestRemaining[lastIdx]
     digestEnergyRemaining[idx] = digestEnergyRemaining[lastIdx]
+    
+    // Swap lineage data
+    lineageIds[idx] = lineageIds[lastIdx]
+    parent1Ids[idx] = parent1Ids[lastIdx]
+    parent2Ids[idx] = parent2Ids[lastIdx]
+    generations[idx] = generations[lastIdx]
+    offspringCounts[idx] = offspringCounts[lastIdx]
     
     // Swap genome reference
     genomes[idx] = genomes[lastIdx]
@@ -468,6 +518,99 @@ function findByStableId(id: number): number {
 }
 
 /**
+ * Spatial hash for 2D collision detection
+ */
+const SEPARATION_CELL_SIZE = 12 // Max expected overlap distance
+let separationGrid: Map<number, number[]> = new Map()
+
+function hashCell(x: number, y: number): number {
+  const offset = config.dishRadius + SEPARATION_CELL_SIZE
+  const cx = Math.floor((x + offset) / SEPARATION_CELL_SIZE)
+  const cy = Math.floor((y + offset) / SEPARATION_CELL_SIZE)
+  const gridDim = Math.ceil((config.dishRadius * 2) / SEPARATION_CELL_SIZE) + 2
+  return cx + cy * gridDim
+}
+
+/**
+ * Separate overlapping microbes (hard constraint: no overlap)
+ */
+function separateMicrobes() {
+  if (microbeCount < 2) return
+  
+  // Build spatial hash
+  separationGrid.clear()
+  for (let i = 0; i < microbeCount; i++) {
+    const cell = hashCell(positionsX[i], positionsY[i])
+    if (!separationGrid.has(cell)) {
+      separationGrid.set(cell, [])
+    }
+    separationGrid.get(cell)!.push(i)
+  }
+  
+  // Check each microbe against neighbors in nearby cells
+  for (let i = 0; i < microbeCount; i++) {
+    const xi = positionsX[i]
+    const yi = positionsY[i]
+    const ri = sizes[i]
+    
+    const offset = config.dishRadius + SEPARATION_CELL_SIZE
+    const cx = Math.floor((xi + offset) / SEPARATION_CELL_SIZE)
+    const cy = Math.floor((yi + offset) / SEPARATION_CELL_SIZE)
+    const gridDim = Math.ceil((config.dishRadius * 2) / SEPARATION_CELL_SIZE) + 2
+    
+    // Check 3x3 neighboring cells
+    for (let dcx = -1; dcx <= 1; dcx++) {
+      for (let dcy = -1; dcy <= 1; dcy++) {
+        const neighborCell = (cx + dcx) + (cy + dcy) * gridDim
+        const neighbors = separationGrid.get(neighborCell)
+        if (!neighbors) continue
+        
+        for (const j of neighbors) {
+          if (j <= i) continue // Avoid double processing
+          
+          const dx = positionsX[j] - xi
+          const dy = positionsY[j] - yi
+          const distSq = dx * dx + dy * dy
+          const minDist = ri + sizes[j]
+          const minDistSq = minDist * minDist
+          
+          if (distSq < minDistSq && distSq > 0.001) {
+            const dist = Math.sqrt(distSq)
+            const overlap = minDist - dist
+            const pushDist = overlap * 0.5
+            
+            // Normalize and push apart
+            const nx = dx / dist
+            const ny = dy / dist
+            
+            positionsX[i] -= nx * pushDist
+            positionsY[i] -= ny * pushDist
+            positionsX[j] += nx * pushDist
+            positionsY[j] += ny * pushDist
+          }
+        }
+      }
+    }
+  }
+  
+  // Re-enforce boundary after separation
+  for (let i = 0; i < microbeCount; i++) {
+    const dist = Math.sqrt(positionsX[i] * positionsX[i] + positionsY[i] * positionsY[i])
+    if (dist > config.dishRadius) {
+      const scale = config.dishRadius / dist
+      positionsX[i] *= scale
+      positionsY[i] *= scale
+    }
+  }
+}
+
+function computePackAttackMultiplier(packMates: number): number {
+  // Diminishing returns: +12% per packmate, capped at +50%
+  if (packMates <= 0) return 1.0
+  return 1.0 + Math.min(0.5, packMates * 0.12)
+}
+
+/**
  * Run one simulation step
  */
 function simulationStep() {
@@ -478,6 +621,11 @@ function simulationStep() {
   
   // Update each microbe
   for (let i = 0; i < microbeCount; i++) {
+    // Reset per-step pack hunt targets
+    predatorHasHuntTarget[i] = 0
+    predatorHuntDirX[i] = 0
+    predatorHuntDirY[i] = 0
+
     ages[i]++
     if (matingCooldowns[i] > 0) matingCooldowns[i]--
     
@@ -496,6 +644,14 @@ function simulationStep() {
     const predatorBaselineCostMultiplier = 0.88
     const baselineCostMultiplier = isPredator ? predatorBaselineCostMultiplier : 1.0
     energies[i] -= (metabolismRates[i] * sizes[i] + tailCost + appendageCost) * dt * baselineCostMultiplier
+    
+    // Senescence (old age) energy drain
+    const age = ages[i]
+    const maxAge = maxAgeSteps[i]
+    if (age > maxAge) {
+      const senescenceDrain = (age - maxAge) * senescenceRates[i] * dt
+      energies[i] -= senescenceDrain
+    }
     
     // Energy gain
     if (!isPredator) {
@@ -585,6 +741,11 @@ function simulationStep() {
         while (angleDiff > Math.PI) angleDiff -= Math.PI * 2
         while (angleDiff < -Math.PI) angleDiff += Math.PI * 2
         headings[i] += Math.sign(angleDiff) * Math.min(Math.abs(angleDiff), effectiveTurnRate * huntingUrgency)
+
+        // Store hunt direction for packmates to align with
+        predatorHasHuntTarget[i] = 1
+        predatorHuntDirX[i] = Math.cos(nearestAngle)
+        predatorHuntDirY[i] = Math.sin(nearestAngle)
       }
     } else {
       // Phototroph behavior: flee from visible predators
@@ -688,6 +849,108 @@ function simulationStep() {
       }
     }
     
+    // Herding behavior: attracted to same-lineage microbes within gathering radius
+    // Only applies when beyond loose spacing threshold (~3× body radii sum) to prevent piling
+    const herdStrength = herdAttractions[i]
+    if (herdStrength > 0.05) {
+      const gatherRadius = gatheringRadii[i]
+      const gatherRadiusSq = gatherRadius * gatherRadius
+      const myLineage = lineageIds[i]
+      const mySize = sizes[i]
+      let herdX = 0
+      let herdY = 0
+      let herdCount = 0
+      
+      for (let j = 0; j < microbeCount; j++) {
+        if (i === j) continue
+        if (lineageIds[j] !== myLineage) continue
+        
+        const dx = positionsX[j] - positionsX[i]
+        const dy = positionsY[j] - positionsY[i]
+        const distSq = dx * dx + dy * dy
+        
+        // Only attract if within gathering radius
+        if (distSq < gatherRadiusSq && distSq > 0.1) {
+          const dist = Math.sqrt(distSq)
+          // Loose spacing: only attract if farther than 3× (sum of radii)
+          const looseThreshold = 3 * (mySize + sizes[j])
+          if (dist > looseThreshold) {
+            // Weight contribution by how far beyond threshold (stronger pull from farther away)
+            const weight = (dist - looseThreshold) / looseThreshold
+            herdX += (dx / dist) * weight
+            herdY += (dy / dist) * weight
+            herdCount++
+          }
+        }
+      }
+      
+      if (herdCount > 0) {
+        // Compute average direction to herd
+        herdX /= herdCount
+        herdY /= herdCount
+        const herdLen = Math.sqrt(herdX * herdX + herdY * herdY)
+        if (herdLen > 0.1) {
+          const herdAngle = Math.atan2(herdY, herdX)
+          let angleDiff = herdAngle - headings[i]
+          while (angleDiff > Math.PI) angleDiff -= Math.PI * 2
+          while (angleDiff < -Math.PI) angleDiff += Math.PI * 2
+          // Blend toward herd proportional to herdStrength
+          headings[i] += angleDiff * herdStrength * 0.1
+        }
+      }
+    }
+
+    // Predator packs: align hunt direction with nearby same-lineage predators
+    // This makes carnivores "hunt together" without compressing (separation is the hard constraint).
+    if (isPredator && herdStrength > 0.05) {
+      const myLineage = lineageIds[i]
+      const packRadius = Math.max(35, Math.min(120, gatheringRadii[i] * 0.75))
+      const packRadiusSq = packRadius * packRadius
+
+      let sumX = 0
+      let sumY = 0
+      let packTargetCount = 0
+
+      for (let j = 0; j < microbeCount; j++) {
+        if (j === i) continue
+        if (roles[j] !== 1) continue
+        if (lineageIds[j] !== myLineage) continue
+
+        const dx = positionsX[j] - positionsX[i]
+        const dy = positionsY[j] - positionsY[i]
+        const distSq = dx * dx + dy * dy
+        if (distSq > packRadiusSq) continue
+
+        if (predatorHasHuntTarget[j]) {
+          sumX += predatorHuntDirX[j]
+          sumY += predatorHuntDirY[j]
+          packTargetCount++
+        }
+      }
+
+      // Include self target so the "leader" doesn't get overwritten by the pack
+      if (predatorHasHuntTarget[i]) {
+        sumX += predatorHuntDirX[i]
+        sumY += predatorHuntDirY[i]
+        packTargetCount++
+      }
+
+      if (packTargetCount > 0) {
+        const len = Math.sqrt(sumX * sumX + sumY * sumY)
+        if (len > 0.1) {
+          const packAngle = Math.atan2(sumY / len, sumX / len)
+          let angleDiff = packAngle - headings[i]
+          while (angleDiff > Math.PI) angleDiff -= Math.PI * 2
+          while (angleDiff < -Math.PI) angleDiff += Math.PI * 2
+
+          // Mild alignment; huntingUrgency already reduces solo chase when digesting.
+          const isDigesting = digestRemaining[i] > 0
+          const packUrgency = isDigesting ? 0.25 : 1.0
+          headings[i] += angleDiff * herdStrength * 0.08 * packUrgency
+        }
+      }
+    }
+    
     // Apply velocity (tail affects thrust)
     const thrustMultiplier = 1 + tailLengths[i] * 0.2
     velocitiesX[i] = Math.cos(headings[i]) * effectiveSpeed * thrustMultiplier
@@ -727,13 +990,37 @@ function simulationStep() {
     velocitiesY[i] *= config.friction
   }
   
+  // Microbe separation (prevent overlap) - run 2-3 relaxation iterations
+  separateMicrobes()
+  separateMicrobes()
+  
   // Predation (vision-gated contact kills)
   for (let i = 0; i < microbeCount; i++) {
     if (roles[i] !== 1) continue
     if (toRemove.includes(i)) continue
     
     const debuff = getPredatorDebuff(i)
-    const effectiveAttack = attackStrengths[i] * debuff
+    // Pack synergy: nearby same-lineage predators increase effective attack
+    const assistRadius = Math.max(35, Math.min(100, gatheringRadii[i] * 0.6))
+    const assistRadiusSq = assistRadius * assistRadius
+    let packMates = 0
+    const myLineage = lineageIds[i]
+    for (let k = 0; k < microbeCount; k++) {
+      if (k === i) continue
+      if (roles[k] !== 1) continue
+      if (lineageIds[k] !== myLineage) continue
+      if (toRemove.includes(k)) continue
+
+      const dxk = positionsX[k] - positionsX[i]
+      const dyk = positionsY[k] - positionsY[i]
+      const distSqk = dxk * dxk + dyk * dyk
+      if (distSqk < assistRadiusSq) {
+        packMates++
+      }
+    }
+
+    const packMultiplier = computePackAttackMultiplier(packMates)
+    const effectiveAttack = attackStrengths[i] * debuff * packMultiplier
     
     // Gate: cannot eat if already digesting or gut is full
     const isDigesting = digestRemaining[i] > 0
@@ -795,14 +1082,30 @@ function simulationStep() {
     removeMicrobe(idx)
   }
   
-  // Reproduction
+  // Reproduction (with mating season gating)
+  const seasonPhase = (simTime % config.matingSeasonPeriod) / config.matingSeasonPeriod
+  
   for (let i = 0; i < microbeCount; i++) {
     if (energies[i] < reproductionThresholds[i]) continue
     if (matingCooldowns[i] > 0) continue
     
+    // Check if microbe i is in its mating season
+    const peakI = matingSeasonPeaks[i]
+    const widthI = matingSeasonWidths[i]
+    let phaseDiffI = Math.abs(seasonPhase - peakI)
+    if (phaseDiffI > 0.5) phaseDiffI = 1 - phaseDiffI // Wrap around
+    if (phaseDiffI > widthI) continue // Not in season
+    
     for (let j = i + 1; j < microbeCount; j++) {
       if (energies[j] < reproductionThresholds[j]) continue
       if (matingCooldowns[j] > 0) continue
+      
+      // Check if microbe j is in its mating season
+      const peakJ = matingSeasonPeaks[j]
+      const widthJ = matingSeasonWidths[j]
+      let phaseDiffJ = Math.abs(seasonPhase - peakJ)
+      if (phaseDiffJ > 0.5) phaseDiffJ = 1 - phaseDiffJ
+      if (phaseDiffJ > widthJ) continue // Not in season
       
       const dx = positionsX[j] - positionsX[i]
       const dy = positionsY[j] - positionsY[i]
@@ -820,14 +1123,10 @@ function simulationStep() {
 }
 
 /**
- * Create offspring from two parents using proper recombination
+ * Create a single child - internal helper
  */
-function createChild(parent1: number, parent2: number) {
-  if (microbeCount >= MAX_MICROBES) return
-  
-  const genome1 = genomes[parent1]
-  const genome2 = genomes[parent2]
-  if (!genome1 || !genome2) return
+function createSingleChild(parent1: number, parent2: number, genome1: DiploidGenome, genome2: DiploidGenome): number {
+  if (microbeCount >= MAX_MICROBES) return -1
   
   const idx = microbeCount
   microbeCount++
@@ -850,16 +1149,62 @@ function createChild(parent1: number, parent2: number) {
   digestRemaining[idx] = 0
   digestEnergyRemaining[idx] = 0
   
-  energies[parent1] -= config.birthEnergyCost / 2
-  energies[parent2] -= config.birthEnergyCost / 2
-  matingCooldowns[parent1] = config.matingCooldown
-  matingCooldowns[parent2] = config.matingCooldown
+  // Set lineage for offspring
+  parent1Ids[idx] = stableIds[parent1]
+  parent2Ids[idx] = stableIds[parent2]
+  generations[idx] = Math.max(generations[parent1], generations[parent2]) + 1
+  // Lineage merges: use minimum lineageId so families stay connected
+  lineageIds[idx] = Math.min(lineageIds[parent1], lineageIds[parent2])
+  offspringCounts[idx] = 0
+  // Increment offspring counts for both parents
+  offspringCounts[parent1]++
+  offspringCounts[parent2]++
   
   // Create offspring genome using proper recombination + mutation
   genomes[idx] = createOffspring(genome1, genome2, workerPRNG, mutationParams)
   
   // Evaluate phenotype for offspring
   evaluateAndApplyPhenotype(idx)
+  
+  return idx
+}
+
+/**
+ * Create offspring from two parents using proper recombination
+ * May create twins based on parents' twinRate trait
+ */
+function createChild(parent1: number, parent2: number) {
+  if (microbeCount >= MAX_MICROBES) return
+  
+  const genome1 = genomes[parent1]
+  const genome2 = genomes[parent2]
+  if (!genome1 || !genome2) return
+  
+  // Create first child
+  const child1 = createSingleChild(parent1, parent2, genome1, genome2)
+  if (child1 < 0) return
+  
+  // Pay energy cost for first child
+  energies[parent1] -= config.birthEnergyCost / 2
+  energies[parent2] -= config.birthEnergyCost / 2
+  matingCooldowns[parent1] = config.matingCooldown
+  matingCooldowns[parent2] = config.matingCooldown
+  
+  // Check for twin birth (average of both parents' twin rate)
+  const avgTwinRate = (twinRates[parent1] + twinRates[parent2]) / 2
+  if (workerPRNG.next() < avgTwinRate && microbeCount < MAX_MICROBES) {
+    // Both parents need enough energy for second child
+    const canAffordTwin = energies[parent1] >= config.birthEnergyCost / 2 && 
+                          energies[parent2] >= config.birthEnergyCost / 2
+    if (canAffordTwin) {
+      const child2 = createSingleChild(parent1, parent2, genome1, genome2)
+      if (child2 >= 0) {
+        // Pay energy cost for twin
+        energies[parent1] -= config.birthEnergyCost / 2
+        energies[parent2] -= config.birthEnergyCost / 2
+      }
+    }
+  }
 }
 
 /**
@@ -885,6 +1230,7 @@ function sendStateUpdate() {
   const energiesOut = new Float32Array(microbeCount)
   const tailLengthsOut = new Float32Array(microbeCount)
   const appendageCountsOut = new Uint8Array(microbeCount)
+  const lineageIdsOut = new Uint32Array(microbeCount)
   
   for (let i = 0; i < microbeCount; i++) {
     stableIdsOut[i] = stableIds[i]
@@ -897,6 +1243,7 @@ function sendStateUpdate() {
     energiesOut[i] = energies[i]
     tailLengthsOut[i] = tailLengths[i]
     appendageCountsOut[i] = appendageCounts[i]
+    lineageIdsOut[i] = lineageIds[i]
   }
   
   const state: PetriSimState = {
@@ -912,6 +1259,7 @@ function sendStateUpdate() {
     energies: energiesOut,
     tailLengths: tailLengthsOut,
     appendageCounts: appendageCountsOut,
+    lineageIds: lineageIdsOut,
     refuges: [...refuges],
     simTime,
     lightLevel: getLightLevel(),
@@ -970,6 +1318,13 @@ function sendMicrobeDetailByIndex(idx: number) {
     digestionDuration: digestionDurations[idx],
     digestionRate: digestionRates[idx],
     gutCapacity: gutCapacities[idx],
+    matingSeasonPeak: matingSeasonPeaks[idx],
+    matingSeasonWidth: matingSeasonWidths[idx],
+    herdAttraction: herdAttractions[idx],
+    gatheringRadius: gatheringRadii[idx],
+    twinRate: twinRates[idx],
+    maxAgeSteps: maxAgeSteps[idx],
+    senescenceRate: senescenceRates[idx],
     color: colors[idx],
   }
   
@@ -989,6 +1344,11 @@ function sendMicrobeDetailByIndex(idx: number) {
     inRefuge: isInRefuge(positionsX[idx], positionsY[idx]),
     digestRemaining: digestRemaining[idx],
     digestEnergyRemaining: digestEnergyRemaining[idx],
+    lineageId: lineageIds[idx],
+    generation: generations[idx],
+    parent1Id: parent1Ids[idx],
+    parent2Id: parent2Ids[idx],
+    offspringCount: offspringCounts[idx],
     traits,
     roleAllele1: genome.roleAllele1 === 0 ? 'phototroph' : 'predator',
     roleAllele2: genome.roleAllele2 === 0 ? 'phototroph' : 'predator',

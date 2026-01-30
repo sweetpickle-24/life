@@ -1,4 +1,5 @@
 import { PetriSimState, MicrobeDetail } from '../../sim/petri/PetriTypes'
+import { GenomeHelixCard } from './GenomeHelixCard'
 
 interface PetriInspectorPanelProps {
   petriState: PetriSimState | null
@@ -20,17 +21,6 @@ export function PetriInspectorPanel({
   const validDetail = microbeDetail && microbeDetail.id === selectedMicrobeId ? microbeDetail : null
   const isLoading = selectedMicrobeId !== null && validDetail === null
   const canNavigate = !!petriState && petriState.microbeCount > 0
-
-  const formatGeneArray = (arr: ArrayLike<number>, maxItems: number = 64) => {
-    const len = arr.length ?? 0
-    const shown = Math.min(len, maxItems)
-    const out: string[] = []
-    for (let i = 0; i < shown; i++) {
-      const v = (arr as any)[i] as number
-      out.push(Number.isFinite(v) ? v.toFixed(3) : String(v))
-    }
-    return `${out.join(', ')}${len > shown ? `, … (+${len - shown} more)` : ''}`
-  }
 
   const findStableIdIndex = (stableId: number): number => {
     const ids = petriState?.stableIds
@@ -129,6 +119,38 @@ export function PetriInspectorPanel({
             <div className="stat-row">
               <span className="stat-label">Age</span>
               <span className="stat-value">{validDetail.age}</span>
+            </div>
+
+            <div style={{ marginTop: '16px' }}>
+              <h3 className="section-title">Lineage</h3>
+              <div className="stat-row">
+                <span className="stat-label">Lineage ID</span>
+                <span className="stat-value">#{validDetail.lineageId}</span>
+              </div>
+              <div className="stat-row">
+                <span className="stat-label">Generation</span>
+                <span className="stat-value">{validDetail.generation}</span>
+              </div>
+              <div className="stat-row">
+                <span className="stat-label">Parents</span>
+                <span className="stat-value">
+                  {validDetail.parent1Id === 0 && validDetail.parent2Id === 0 
+                    ? '—' 
+                    : `#${validDetail.parent1Id} × #${validDetail.parent2Id}`}
+                </span>
+              </div>
+              <div className="stat-row">
+                <span className="stat-label">Offspring</span>
+                <span className="stat-value">{validDetail.offspringCount}</span>
+              </div>
+              <div className="stat-row">
+                <span className="stat-label">Living Relatives</span>
+                <span className="stat-value">
+                  {petriState?.lineageIds 
+                    ? Array.from(petriState.lineageIds).filter(id => id === validDetail.lineageId).length 
+                    : 0}
+                </span>
+              </div>
             </div>
 
             <div style={{ marginTop: '16px' }}>
@@ -329,41 +351,7 @@ export function PetriInspectorPanel({
 
             <div style={{ marginTop: '16px' }}>
               <h3 className="section-title">Genome</h3>
-              <div className="text-secondary text-xs" style={{ marginTop: '4px' }}>
-                Showing first 64 values per array.
-              </div>
-              <div className="card" style={{ marginTop: '8px', padding: '12px' }}>
-                <div className="stat-row">
-                  <span className="stat-label">Raw Alleles</span>
-                  <span className="stat-value">
-                    {validDetail.genome.roleAllele1}/{validDetail.genome.roleAllele2}
-                  </span>
-                </div>
-                <details style={{ marginTop: '10px' }}>
-                  <summary className="text-sm" style={{ cursor: 'pointer' }}>weights1</summary>
-                  <div className="text-mono text-xs text-secondary" style={{ marginTop: '8px', whiteSpace: 'pre-wrap' }}>
-                    {formatGeneArray(validDetail.genome.weights1)}
-                  </div>
-                </details>
-                <details style={{ marginTop: '10px' }}>
-                  <summary className="text-sm" style={{ cursor: 'pointer' }}>weights2</summary>
-                  <div className="text-mono text-xs text-secondary" style={{ marginTop: '8px', whiteSpace: 'pre-wrap' }}>
-                    {formatGeneArray(validDetail.genome.weights2)}
-                  </div>
-                </details>
-                <details style={{ marginTop: '10px' }}>
-                  <summary className="text-sm" style={{ cursor: 'pointer' }}>biases1</summary>
-                  <div className="text-mono text-xs text-secondary" style={{ marginTop: '8px', whiteSpace: 'pre-wrap' }}>
-                    {formatGeneArray(validDetail.genome.biases1)}
-                  </div>
-                </details>
-                <details style={{ marginTop: '10px' }}>
-                  <summary className="text-sm" style={{ cursor: 'pointer' }}>biases2</summary>
-                  <div className="text-mono text-xs text-secondary" style={{ marginTop: '8px', whiteSpace: 'pre-wrap' }}>
-                    {formatGeneArray(validDetail.genome.biases2)}
-                  </div>
-                </details>
-              </div>
+              <GenomeHelixCard genome={validDetail.genome} />
             </div>
           </>
         ) : (

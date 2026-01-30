@@ -7,7 +7,7 @@
 // Constants
 // ============================================================================
 
-export const GRN_NODES = 27 // Increased to support digestion traits
+export const GRN_NODES = 34 // Increased to support behavioral traits (aging, herding, mating, twins)
 export const GRN_WEIGHTS_SIZE = GRN_NODES * GRN_NODES
 export const GRN_BIASES_SIZE = GRN_NODES
 
@@ -45,8 +45,16 @@ export const TRAIT_REFUGE_RESISTANCE = 17
 export const TRAIT_DIGESTION_DURATION = 18
 export const TRAIT_DIGESTION_RATE = 19
 export const TRAIT_GUT_CAPACITY = 20
+// Behavioral traits
+export const TRAIT_MATING_SEASON_PEAK = 21    // 0-1: when in cycle microbe prefers to mate
+export const TRAIT_MATING_SEASON_WIDTH = 22   // 0.02-0.5: how wide the mating window is
+export const TRAIT_HERD_ATTRACTION = 23       // 0-1: how strongly attracted to same-lineage
+export const TRAIT_GATHERING_RADIUS = 24      // 5-60: detection radius for gathering
+export const TRAIT_TWIN_RATE = 25             // 0-0.3: probability of twin births
+export const TRAIT_MAX_AGE_STEPS = 26         // 1000-50000: lifespan before senescence
+export const TRAIT_SENESCENCE_RATE = 27       // 0.0001-0.005: energy drain multiplier past maxAge
 
-export const TRAIT_COUNT = 21
+export const TRAIT_COUNT = 28
 
 // ============================================================================
 // Types
@@ -98,6 +106,14 @@ export interface EvaluatedTraits {
   digestionDuration: number  // seconds to digest a kill
   digestionRate: number      // energy per second released during digestion
   gutCapacity: number        // max digestible energy that can be held
+  // Behavioral traits
+  matingSeasonPeak: number   // 0-1: preferred phase in mating cycle
+  matingSeasonWidth: number  // width of mating window
+  herdAttraction: number     // 0-1: strength of attraction to same-lineage
+  gatheringRadius: number    // detection radius for herding
+  twinRate: number           // 0-0.3: probability of twin births
+  maxAgeSteps: number        // lifespan in steps before senescence
+  senescenceRate: number     // energy drain multiplier past maxAge
   color: number
 }
 
@@ -147,6 +163,14 @@ export const TRAIT_BOUNDS: { [key: number]: [number, number] } = {
   [TRAIT_DIGESTION_DURATION]: [30, 120], // 30-120 seconds to digest
   [TRAIT_DIGESTION_RATE]: [0.5, 3.0],    // energy per second released
   [TRAIT_GUT_CAPACITY]: [50, 200],       // max energy that can be digesting
+  // Behavioral traits
+  [TRAIT_MATING_SEASON_PEAK]: [0, 1],           // phase in cycle (0-1)
+  [TRAIT_MATING_SEASON_WIDTH]: [0.02, 0.5],     // width of mating window
+  [TRAIT_HERD_ATTRACTION]: [0, 1],              // strength of attraction to lineage
+  [TRAIT_GATHERING_RADIUS]: [5, 60],            // detection radius for herding
+  [TRAIT_TWIN_RATE]: [0, 0.3],                  // probability of twins
+  [TRAIT_MAX_AGE_STEPS]: [1000, 50000],         // lifespan in steps
+  [TRAIT_SENESCENCE_RATE]: [0.0001, 0.005],     // energy drain multiplier past maxAge
 }
 
 // ============================================================================
@@ -328,6 +352,13 @@ export function evaluatePhenotype(genome: DiploidGenome, inputs: GRNInputs): Eva
     digestionDuration: mapToRange(getOutput(TRAIT_DIGESTION_DURATION), ...bounds[TRAIT_DIGESTION_DURATION]),
     digestionRate: mapToRange(getOutput(TRAIT_DIGESTION_RATE), ...bounds[TRAIT_DIGESTION_RATE]),
     gutCapacity: mapToRange(getOutput(TRAIT_GUT_CAPACITY), ...bounds[TRAIT_GUT_CAPACITY]),
+    matingSeasonPeak: mapToRange(getOutput(TRAIT_MATING_SEASON_PEAK), ...bounds[TRAIT_MATING_SEASON_PEAK]),
+    matingSeasonWidth: mapToRange(getOutput(TRAIT_MATING_SEASON_WIDTH), ...bounds[TRAIT_MATING_SEASON_WIDTH]),
+    herdAttraction: mapToRange(getOutput(TRAIT_HERD_ATTRACTION), ...bounds[TRAIT_HERD_ATTRACTION]),
+    gatheringRadius: mapToRange(getOutput(TRAIT_GATHERING_RADIUS), ...bounds[TRAIT_GATHERING_RADIUS]),
+    twinRate: mapToRange(getOutput(TRAIT_TWIN_RATE), ...bounds[TRAIT_TWIN_RATE]),
+    maxAgeSteps: mapToRange(getOutput(TRAIT_MAX_AGE_STEPS), ...bounds[TRAIT_MAX_AGE_STEPS]),
+    senescenceRate: mapToRange(getOutput(TRAIT_SENESCENCE_RATE), ...bounds[TRAIT_SENESCENCE_RATE]),
     color,
   }
 }
